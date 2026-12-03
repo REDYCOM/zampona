@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zampoña en vivo · Detector de notas</title>
+<style>
+  :root{
+    --bg1:#170a20; --bg2:#3b1238; --card:#26112c; --card2:#1d0c22;
+    --pink:#ff4f8b; --pink2:#ff8db3; --gold:#ffc23d;
+    --txt:#f7ecf3; --muted:#b59cb1; --ok:#4fe3a1; --bad:#ff6b6b;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:var(--bg1)}
+  body{
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    background:radial-gradient(circle at 50% -10%,#5a1d4f 0%,var(--bg1) 65%);
+    color:var(--txt);min-height:100vh;-webkit-tap-highlight-color:transparent;
+  }
+  .app{max-width:760px;margin:0 auto;padding:14px 12px 48px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+  h1{font-size:1.15rem;line-height:1.2}
+  h1 small{display:block;font-weight:400;color:var(--muted);font-size:.78rem;margin-top:2px}
+  .btn{
+    border:0;border-radius:999px;padding:10px 16px;font-weight:700;font-size:.9rem;cursor:pointer;
+    background:#3a1a40;color:var(--txt);display:inline-flex;align-items:center;gap:6px;
+  }
+  .btn:active{transform:scale(.97)}
+  .btn.main{background:linear-gradient(135deg,var(--pink),#ff7a59);color:#fff;box-shadow:0 6px 18px rgba(255,79,139,.35);padding:12px 20px}
+  .btn.main.on{background:linear-gradient(135deg,#5b2a63,#3a1a40);box-shadow:none}
+  .btn.sm{padding:7px 12px;font-size:.8rem}
+  .dot{width:10px;height:10px;border-radius:50%;background:#fff;display:inline-block}
+  .btn.main.on .dot{background:var(--pink);animation:pulse 1s infinite}
+  @keyframes pulse{50%{opacity:.3}}
+
+  .card{background:linear-gradient(180deg,var(--card),var(--card2));border-radius:18px;padding:14px;margin-bottom:12px;
+        box-shadow:0 8px 24px rgba(0,0,0,.35)}
+
+  /* Lectura en vivo */
+  .live{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;align-items:center}
+  .big{font-size:3.4rem;font-weight:800;line-height:1;min-width:120px;text-align:center;color:#fff;
+       text-shadow:0 0 22px rgba(255,79,139,.55)}
+  .big sub{font-size:1.1rem;color:var(--muted);font-weight:600;margin-left:2px}
+  .meta{display:flex;flex-direction:column;gap:6px}
+  .freq{font-variant-numeric:tabular-nums;color:var(--muted);font-size:.85rem}
+  .tuner{position:relative;height:16px;border-radius:999px;background:linear-gradient(90deg,#ff6b6b33,#4fe3a155 45%,#4fe3a155 55%,#ff6b6b33)}
+  .tuner::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:#fff8;transform:translateX(-1px)}
+  #needle{position:absolute;top:-4px;width:6px;height:24px;border-radius:4px;background:var(--gold);left:50%;
+          transform:translateX(-3px);transition:left .08s linear;box-shadow:0 0 10px var(--gold)}
+  .cents{font-size:.78rem;color:var(--muted);font-variant-numeric:tabular-nums}
+  .where{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px;
+         background:#ffffff0d;border-radius:12px;padding:10px 12px;font-weight:600}
+  .where .tag{font-size:.72rem;font-weight:800;letter-spacing:1px;padding:4px 8px;border-radius:8px;background:#ffffff14;color:var(--muted)}
+  .where.up .tag{background:var(--pink);color:#fff}
+  .where.down .tag{background:var(--gold);color:#2a1500}
+  .where.bad{color:var(--bad)}
+  .level{grid-column:1/-1;height:5px;border-radius:5px;background:#ffffff12;overflow:hidden}
+  #lvl{height:100%;width:0;background:linear-gradient(90deg,var(--ok),var(--gold),var(--pink));transition:width .05s}
+
+  /* Línea de tiempo */
+  .timeline{padding:0;overflow:hidden}
+  #tl{display:block;width:100%;height:150px}
+
+  /* Zampoña */
+  .pp-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+  .pp-title b{font-size:.95rem}
+  .pp-title span{font-size:.75rem;color:var(--muted)}
+  .rowlbl{font-size:.68rem;letter-spacing:2px;color:var(--muted);font-weight:700;margin:6px 2px 0}
+  .row{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;align-items:start;padding-top:34px}
+  .tube{position:relative;display:flex;flex-direction:column;align-items:center;cursor:pointer;user-select:none}
+  .pipe{
+    width:100%;max-width:56px;height:var(--h);border-radius:7px 7px 12px 12px;position:relative;
+    background:
+      repeating-linear-gradient(180deg,transparent 0 52px,rgba(110,70,15,.55) 52px 55px,transparent 55px 58px),
+      linear-gradient(90deg,#a8792c,#f2d488 32%,#e6bd62 58%,#9c6f27);
+    box-shadow:inset 0 -8px 12px rgba(0,0,0,.25),0 4px 10px rgba(0,0,0,.45);
+    display:flex;justify-content:center;transition:filter .15s;
+  }
+  .pipe::before{content:"";position:absolute;top:3px;left:20%;right:20%;height:6px;border-radius:50%;background:#3a2410}
+  .lbl{margin-top:14px;background:#f8f1e6;color:#2a1a10;font-weight:800;font-size:clamp(.62rem,2.6vw,.85rem);
+       border-radius:999px;padding:4px 0;width:90%;text-align:center;height:fit-content;transition:all .12s}
+  .num{font-size:.65rem;color:var(--muted);margin-top:4px}
+  .sopla{position:absolute;top:-32px;left:50%;transform:translateX(-50%);text-align:center;color:var(--gold);
+         font-size:.62rem;font-weight:900;letter-spacing:1px;opacity:0;transition:opacity .1s;line-height:1.1;white-space:nowrap}
+  .sopla i{display:block;font-style:normal;font-size:.9rem;animation:bob .6s infinite alternate}
+  @keyframes bob{to{transform:translateY(3px)}}
+  .tube.active .sopla{opacity:1}
+  .tube.active .pipe{filter:brightness(1.18) saturate(1.1)}
+  .tube.active .lbl{background:var(--pink);color:#fff;box-shadow:0 0 0 3px rgba(255,79,139,.35),0 0 20px var(--pink);transform:scale(1.08)}
+  .tube.prev .lbl{outline:2px dashed var(--gold);outline-offset:2px}
+
+  /* Secuencia */
+  .seq-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .seq-head b{font-size:.95rem}
+  .seq-head .acts{display:flex;gap:6px;flex-wrap:wrap}
+  #seq{display:flex;flex-wrap:wrap;gap:6px;max-height:190px;overflow:auto;min-height:40px}
+  .chip{display:inline-flex;align-items:center;gap:4px;padding:5px 9px;border-radius:999px;font-weight:700;font-size:.82rem;
+        background:#ffffff10;border:1px solid #ffffff18}
+  .chip.up{border-color:#ff4f8b88}
+  .chip.down{border-color:#ffc23d88}
+  .chip small{font-size:.65rem;color:var(--muted);font-weight:600}
+  .chip.up small{color:var(--pink2)} .chip.down small{color:var(--gold)}
+  .empty{color:var(--muted);font-size:.85rem}
+
+  /* Ajustes */
+  details summary{cursor:pointer;font-weight:700;list-style:none}
+  details summary::-webkit-details-marker{display:none}
+  details summary::after{content:" ▾";color:var(--muted)}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+  .grid label{display:flex;flex-direction:column;gap:5px;font-size:.78rem;color:var(--muted)}
+  .grid label.chk{flex-direction:row;align-items:center;gap:8px;color:var(--txt)}
+  select,input[type=number]{background:#160a1b;color:var(--txt);border:1px solid #ffffff22;border-radius:10px;padding:8px;font-size:.9rem}
+  input[type=range]{accent-color:var(--pink)}
+  .hint{font-size:.75rem;color:var(--muted);margin-top:10px;line-height:1.45}
+  .err{background:#ff6b6b22;border:1px solid #ff6b6b66;color:#ffd0d0;border-radius:12px;padding:10px 12px;font-size:.85rem;margin-bottom:12px;display:none}
+  @media (max-width:480px){ .big{font-size:2.8rem;min-width:96px} .grid{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>🎶 Zampoña en vivo<small id="presetName">Malta · Re menor</small></h1>
+    <button class="btn main" id="btnMic"><span class="dot"></span><span id="btnMicTxt">Activar micrófono</span></button>
+  </header>
+
+  <div class="err" id="err"></div>
+
+  <!-- Lectura en vivo -->
+  <section class="card live">
+    <div class="big"><span id="noteBig">—</span><sub id="octBig"></sub></div>
+    <div class="meta">
+      <div class="freq" id="freq">Toca la zampoña o canta</div>
+      <div class="tuner"><div id="needle"></div></div>
+      <div class="cents" id="cents">afinación: —</div>
+    </div>
+    <div class="where" id="where"><span id="whereTxt">Esperando sonido…</span><span class="tag" id="whereTag">—</span></div>
+    <div class="level"><div id="lvl"></div></div>
+  </section>
+
+  <!-- Línea de tiempo tipo guía -->
+  <section class="card timeline"><canvas id="tl"></canvas></section>
+
+  <!-- Zampoña -->
+  <section class="card">
+    <div class="pp-title"><b>Zampoña</b><span>Toca un tubo para escucharlo</span></div>
+    <div class="rowlbl">FILA DE ARRIBA</div>
+    <div class="row top" id="row-top"></div>
+    <div class="rowlbl" style="margin-top:10px">FILA DE ABAJO</div>
+    <div class="row bot" id="row-bot"></div>
+  </section>
+
+  <!-- Secuencia detectada -->
+  <section class="card">
+    <div class="seq-head">
+      <b>Notas detectadas (<span id="count">0</span>)</b>
+      <div class="acts">
+        <button class="btn sm" id="btnPlay">▶ Reproducir</button>
+        <button class="btn sm" id="btnUndo">↶ Quitar última</button>
+        <button class="btn sm" id="btnCopy">⧉ Copiar</button>
+        <button class="btn sm" id="btnSave">⬇ Guardar</button>
+        <button class="btn sm" id="btnClear">🗑 Borrar</button>
+      </div>
+    </div>
+    <div id="seq"><span class="empty">Las notas que toques aparecerán aquí automáticamente. ↑ = fila de arriba, ↓ = fila de abajo, el número es el tubo contando desde la izquierda.</span></div>
+  </section>
+
+  <!-- Ajustes -->
+  <section class="card">
+    <details>
+      <summary>⚙ Ajustes</summary>
+      <div class="grid">
+        <label>Afinación de la zampoña
+          <select id="selPreset"></select>
+        </label>
+        <label>Nombres de notas
+          <select id="selNotation"><option value="lat">Do, Re, Mi…</option><option value="eng">C, D, E…</option></select>
+        </label>
+        <label>Sensibilidad del micrófono <input type="range" id="rngThr" min="1" max="100" value="70"></label>
+        <label>Estabilidad (ms antes de aceptar una nota): <span id="stabVal">90</span>
+          <input type="range" id="rngStab" min="30" max="400" step="10" value="90"></label>
+        <label>Referencia La (Hz) <input type="number" id="numA4" min="400" max="480" step="1" value="440"></label>
+        <label>Desplazar octava
+          <select id="selOct"><option value="-2">−2</option><option value="-1">−1</option><option value="0" selected>0</option><option value="1">+1</option><option value="2">+2</option></select>
+        </label>
+        <label class="chk"><input type="checkbox" id="chkAuto" checked> Ajustar octava automáticamente (recomendado para voz)</label>
+      </div>
+      <p class="hint">
+        • Con <b>ajuste automático</b> cualquier nota (cantada, silbada o soplada) se lleva al tubo de la zampoña con el mismo nombre.<br>
+        • Si detecta notas falsas por ruido, baja la sensibilidad o sube la estabilidad.<br>
+        • Las notas que no existen en la zampoña (p. ej. Do#) se muestran en rojo y no se anotan.
+      </p>
+    </details>
+  </section>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = s => document.querySelector(s);
+
+  // ---------- Datos musicales ----------
+  const LAT = ['Do','Do#','Re','Mib','Mi','Fa','Fa#','Sol','Sol#','La','Sib','Si'];
+  const ENG = ['C','C#','D','Eb','E','F','F#','G','G#','A','Bb','B'];
+  // Tubos de izquierda a derecha (MIDI). Fila de arriba: 8 tubos, fila de abajo: 8 tubos.
+  const PRESETS = {
+    rem: { name:'Malta · Re menor (Sib)',
+           top:[82,79,76,72,69,65,62,58],      // Sib Sol Mi Do La Fa Re Sib
+           bot:[81,77,74,70,67,64,60,57] },    // La Fa Re Sib Sol Mi Do La
+    mim: { name:'Malta · Mi menor (Fa#)',
+           top:[83,79,76,72,69,66,62,59],      // Si Sol Mi Do La Fa# Re Si
+           bot:[81,78,74,71,67,64,60,57] }     // La Fa# Re Si Sol Mi Do La
+  };
+
+  const state = { preset:'rem', notation:'lat', thr:0.01, stableMs:90, a4:440, octShift:0, autoOct:true };
+  let tubes = [], minMidi = 0, maxMidi = 0;
+
+  const pc = m => ((m % 12) + 12) % 12;
+  const noteName = m => (state.notation === 'lat' ? LAT : ENG)[pc(m)];
+  const octaveOf = m => Math.floor(m / 12) - 1;
+  const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+
+  function buildTubes() {
+    const p = PRESETS[state.preset];
+    tubes = [];
+    p.top.forEach((m,i) => tubes.push({ midi:m, row:'top', num:i+1 }));
+    p.bot.forEach((m,i) => tubes.push({ midi:m, row:'bot', num:i+1 }));
+    minMidi = Math.min(...tubes.map(t => t.midi));
+    maxMidi = Math.max(...tubes.map(t => t.midi));
+    $('#presetName').textContent = p.name;
+    renderPanpipe();
+    renderSeq();
+  }
+
+  function renderPanpipe() {
+    ['top','bot'].forEach(row => {
+      const box = $('#row-' + row); box.innerHTML = '';
+      tubes.forEach((t, idx) => {
+        if (t.row !== row) return;
+        const frac = (maxMidi - t.midi) / (maxMidi - minMidi);   // graves = más largos
+        const el = document.createElement('div');
+        el.className = 'tube';
+        el.innerHTML = `<div class="sopla">SOPLA<i>▼</i></div>
+          <div class="pipe" style="--h:${Math.round(64 + frac * 92)}px"><span class="lbl">${noteName(t.midi)}</span></div>
+          <div class="num">${t.num}</div>`;
+        el.addEventListener('click', () => { playNote(t.midi, 0.7); flashTube(idx, 700); });
+        box.appendChild(el);
+        t.el = el;
+      });
+    });
+    activeIdx = -1; prevIdx = -1;
+  }
+
+  // Mapea un número MIDI detectado al índice de tubo (o -1)
+  function mapToTube(m) {
+    m += 12 * state.octShift;
+    if (state.autoOct) {
+      while (m < minMidi) m += 12;
+      while (m > maxMidi) m -= 12;
+    }
+    return tubes.findIndex(t => t.midi === m);
+  }
+
+  // ---------- Resaltado de tubos ----------
+  let activeIdx = -1, prevIdx = -1, flashTimer = 0;
+  function setActive(idx) {
+    if (idx === activeIdx) return;
+    if (activeIdx >= 0 && tubes[activeIdx]) {
+      tubes[activeIdx].el.classList.remove('active');
+      if (prevIdx >= 0 && tubes[prevIdx]) tubes[prevIdx].el.classList.remove('prev');
+      prevIdx = activeIdx;
+      if (idx >= 0) tubes[prevIdx].el.classList.add('prev');
+    }
+    activeIdx = idx;
+    if (idx >= 0) tubes[idx].el.classList.add('active');
+  }
+  function flashTube(idx, ms) {
+    setActive(idx); showWhere(idx);
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => { if (!running) setActive(-1); }, ms);
+  }
+
+  // ---------- UI en vivo ----------
+  const elNote = $('#noteBig'), elOct = $('#octBig'), elFreq = $('#freq'), elNeedle = $('#needle'),
+        elCents = $('#cents'), elWhere = $('#where'), elWhereTxt = $('#whereTxt'), elWhereTag = $('#whereTag'), elLvl = $('#lvl');
+
+  function showWhere(idx, rawMidi) {
+    if (idx >= 0) {
+      const t = tubes[idx];
+      elWhere.className = 'where ' + (t.row === 'top' ? 'up' : 'down');
+      elWhereTxt.textContent = `${noteName(t.midi)} → Fila de ${t.row === 'top' ? 'arriba' : 'abajo'}, tubo ${t.num}`;
+      elWhereTag.textContent = t.row === 'top' ? 'ARRIBA ↑' : 'ABAJO ↓';
+    } else if (rawMidi != null) {
+      elWhere.className = 'where bad';
+      elWhereTxt.textContent = `${noteName(rawMidi)} no está en esta zampoña`;
+      elWhereTag.textContent = '✕';
+    } else {
+      elWhere.className = 'where';
+      elWhereTxt.textContent = running ? 'Escuchando…' : 'Esperando sonido…';
+      elWhereTag.textContent = '—';
+    }
+  }
+
+  function showLive(info) {
+    if (!info) {
+      elNote.textContent = '—'; elOct.textContent = '';
+      elFreq.textContent = running ? 'Escuchando…' : 'Toca la zampoña o canta';
+      elNeedle.style.left = '50%'; elCents.textContent = 'afinación: —';
+      return;
+    }
+    elNote.textContent = noteName(info.m);
+    elOct.textContent = octaveOf(info.m);
+    elFreq.textContent = info.f.toFixed(1) + ' Hz';
+    elNeedle.style.left = (50 + info.cents) + '%';
+    const c = info.cents;
+    elCents.textContent = Math.abs(c) <= 10 ? `afinado ✓ (${c > 0 ? '+' : ''}${c} cents)`
+                        : (c > 0 ? `un poco alto (+${c} cents)` : `un poco bajo (${c} cents)`);
+    elCents.style.color = Math.abs(c) <= 10 ? 'var(--ok)' : 'var(--muted)';
+  }
+
+  // ---------- Detección de tono (algoritmo YIN) ----------
+  let yinBuf = null;
+  function detectPitch(b, sr) {
+    const N = b.length, W = N >> 1;
+    let rms = 0;
+    for (let i = 0; i < N; i++) rms += b[i] * b[i];
+    rms = Math.sqrt(rms / N);
+    if (rms < state.thr) return { rms, f:0 };
+
+    const tauMin = Math.max(2, Math.floor(sr / 1800));
+    const tauMax = Math.min(W - 2, Math.floor(sr / 70));
+    if (!yinBuf || yinBuf.length < tauMax + 2) yinBuf = new Float32Array(tauMax + 2);
+    const d = yinBuf; d[0] = 1;
+    let run = 0;
+    for (let tau = 1; tau <= tauMax + 1; tau++) {
+      let s = 0;
+      for (let i = 0; i < W; i++) { const x = b[i] - b[i + tau]; s += x * x; }
+      run += s;
+      d[tau] = run > 0 ? s * tau / run : 1;
+    }
+    let tau = -1;
+    for (let t = tauMin; t <= tauMax; t++) {
+      if (d[t] < 0.15) { while (t + 1 <= tauMax && d[t + 1] < d[t]) t++; tau = t; break; }
+    }
+    if (tau < 0) {
+      let best = 1;
+      for (let t = tauMin; t <= tauMax; t++) if (d[t] < best) { best = d[t]; tau = t; }
+      if (best > 0.3) return { rms, f:0 };
+    }
+    let bt = tau;
+    const a = d[tau - 1], c0 = d[tau], c = d[tau + 1], den = a + c - 2 * c0;
+    if (den !== 0) bt = tau + (a - c) / (2 * den);
+    return { rms, f: sr / bt, clarity: 1 - d[tau] };
+  }
+
+  // ---------- Micrófono ----------
+  let ac = null, analyser = null, stream = null, buf = null, running = false;
+  function ensureAC() {
+    if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state === 'suspended') ac.resume();
+    return ac;
+  }
+
+  async function startMic() {
+    $('#err').style.display = 'none';
+    if (!window.isSecureContext || location.protocol === 'file:' || location.protocol === 'content:') {
+      return showError('El celular bloquea el micrófono cuando la página se abre como archivo descargado. Ábrela desde una dirección https:// (por ejemplo GitHub Pages o Netlify) y funcionará.');
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      return showError('Tu navegador no permite usar el micrófono aquí. Abre la página con HTTPS (o como archivo local en Chrome/Firefox).');
+    }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation:false, noiseSuppression:false, autoGainControl:false }
+      });
+    } catch (e) {
+      const why = e.name === 'NotAllowedError'
+        ? 'Permiso denegado. Si abriste la página como archivo descargado, el celular no permite el micrófono: ábrela desde una dirección https://. Si ya está en https, revisa el permiso del micrófono del sitio (candado junto a la dirección) y que ninguna otra app esté usando el micrófono.'
+        : (e.name === 'NotFoundError' ? 'No se encontró ningún micrófono.' : (e.message || e.name));
+      return showError('No se pudo acceder al micrófono. ' + why);
+    }
+    ensureAC();
+    const src = ac.createMediaStreamSource(stream);
+    const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 70;
+    analyser = ac.createAnalyser(); analyser.fftSize = 2048;
+    src.connect(hp); hp.connect(analyser);
+    buf = new Float32Array(analyser.fftSize);
+    running = true;
+    $('#btnMic').classList.add('on'); $('#btnMicTxt').textContent = 'Detener';
+    showWhere(-1);
+  }
+
+  function stopMic() {
+    running = false;
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = null;
+    endCurrent();
+    $('#btnMic').classList.remove('on'); $('#btnMicTxt').textContent = 'Activar micrófono';
+    showLive(null); showWhere(-1); setActive(-1); elLvl.style.width = '0';
+  }
+
+  function showError(msg) { const e = $('#err'); e.textContent = '⚠ ' + msg; e.style.display = 'block'; }
+
+  // ---------- Segmentación de notas ----------
+  const events = [];             // {idx, t0, t1}
+  let current = null, cand = -2, candSince = 0, lastVoiced = 0, hist = [];
+
+  function endCurrent() {
+    if (current) { current.t1 = Math.max(current.t1, current.t0 + 60); current = null; }
+  }
+
+  function processFrame(r, now) {
+    if (!r.f) {
+      hist.length = 0; cand = -2;
+      if (current && now - lastVoiced > 130) { endCurrent(); setActive(-1); }
+      if (now - lastVoiced > 130) { showLive(null); if (!current) showWhere(-1); }
+      return;
+    }
+    lastVoiced = now;
+    const mf = 12 * Math.log2(r.f / state.a4) + 69;
+    hist.push(mf); if (hist.length > 5) hist.shift();
+    const med = [...hist].sort((a, b) => a - b)[hist.length >> 1];
+    const m = Math.round(med), cents = Math.round((med - m) * 100);
+    const idx = mapToTube(m);
+    showLive({ f:r.f, m, cents });
+
+    if (idx !== cand) { cand = idx; candSince = now; }
+    if (now - candSince >= state.stableMs) {
+      if (idx >= 0) {
+        if (!current || current.idx !== idx) {
+          endCurrent();
+          current = { idx, t0:candSince, t1:now };
+          events.push(current); addChip(current);
+        }
+        setActive(idx); showWhere(idx);
+      } else {
+        endCurrent(); setActive(-1); showWhere(-1, m);
+      }
+    }
+    if (current && current.idx === idx) current.t1 = now;
+  }
+
+  // ---------- Línea de tiempo (canvas) ----------
+  const cv = $('#tl'), ctx = cv.getContext('2d');
+  let viewNow = performance.now();
+  function rr(x, y, w, h, r) {
+    r = Math.min(r, h / 2, Math.abs(w) / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+  function drawTimeline() {
+    const dpr = window.devicePixelRatio || 1;
+    const W = cv.clientWidth, H = cv.clientHeight;
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#3b1440'); g.addColorStop(1, '#22102a');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+    const yUp = H * 0.34, yDn = H * 0.72, playX = W * 0.72, pps = Math.max(100, W / 4);
+    const laneY = idx => tubes[idx].row === 'top' ? yUp : yDn;
+    const X = t => playX - (viewNow - t) / 1000 * pps;
+
+    ctx.strokeStyle = '#ffffff14'; ctx.lineWidth = 1;
+    [yUp, yDn].forEach(y => { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); });
+    ctx.fillStyle = '#ffffff55'; ctx.font = '700 10px system-ui'; ctx.textBaseline = 'middle';
+    ctx.fillText('ARRIBA', 8, yUp - 20); ctx.fillText('ABAJO', 8, yDn + 20);
+
+    const vis = [];
+    for (let i = events.length - 1; i >= 0; i--) {
+      const e = events[i]; if (X(e.t1) < -60) break; vis.unshift(e);
+    }
+    // conectores
+    ctx.strokeStyle = '#ff4f8b'; ctx.lineWidth = 2;
+    for (let i = 1; i < vis.length; i++) {
+      const a = vis[i - 1], b = vis[i];
+      ctx.beginPath(); ctx.moveTo(X(a.t1), laneY(a.idx)); ctx.lineTo(X(b.t0), laneY(b.idx)); ctx.stroke();
+    }
+    // barras
+    vis.forEach(e => {
+      const x0 = X(e.t0), x1 = Math.max(X(e.t1), x0 + 4), y = laneY(e.idx), on = e === current;
+      ctx.fillStyle = on ? '#ff4f8b' : '#ff4f8b88';
+      if (on) { ctx.shadowColor = '#ff4f8b'; ctx.shadowBlur = 16; }
+      rr(x0, y - 11, x1 - x0, 22, 11); ctx.fill(); ctx.shadowBlur = 0;
+    });
+    // burbujas con nombre
+    ctx.font = '700 13px system-ui'; ctx.textAlign = 'center';
+    vis.forEach(e => {
+      const x0 = X(e.t0), y = laneY(e.idx), on = e === current, label = noteName(tubes[e.idx].midi);
+      const w = Math.max(40, ctx.measureText(label).width + 20);
+      ctx.fillStyle = '#2a0f30'; rr(x0 - 4, y - 13, w, 26, 13); ctx.fill();
+      ctx.strokeStyle = on ? '#ffc23d' : '#ffffffaa'; ctx.lineWidth = on ? 2.5 : 1.5; ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.fillText(label, x0 - 4 + w / 2, y + 1);
+    });
+    ctx.textAlign = 'left';
+    // cabezal
+    ctx.strokeStyle = '#ffc23d'; ctx.lineWidth = 3; ctx.shadowColor = '#ffc23d'; ctx.shadowBlur = 12;
+    ctx.beginPath(); ctx.moveTo(playX, 8); ctx.lineTo(playX, H - 8); ctx.stroke(); ctx.shadowBlur = 0;
+  }
+
+  // ---------- Bucle principal ----------
+  function loop() {
+    const now = performance.now();
+    if (running && analyser) {
+      viewNow = now;
+      analyser.getFloatTimeDomainData(buf);
+      const r = detectPitch(buf, ac.sampleRate);
+      elLvl.style.width = clamp(r.rms * 600, 0, 100) + '%';
+      processFrame(r, now);
+    }
+    drawTimeline();
+    requestAnimationFrame(loop);
+  }
+
+  // ---------- Secuencia ----------
+  const seqBox = $('#seq');
+  function chipHTML(e) {
+    const t = tubes[e.idx];
+    return `${noteName(t.midi)}<small>${t.row === 'top' ? '↑' : '↓'}${t.num}</small>`;
+  }
+  function addChip(e) {
+    if (events.length === 1) seqBox.innerHTML = '';
+    const c = document.createElement('span');
+    c.className = 'chip ' + (tubes[e.idx].row === 'top' ? 'up' : 'down');
+    c.innerHTML = chipHTML(e);
+    seqBox.appendChild(c);
+    seqBox.scrollTop = seqBox.scrollHeight;
+    $('#count').textContent = events.length;
+  }
+  function renderSeq() {
+    seqBox.innerHTML = '';
+    if (!events.length) {
+      seqBox.innerHTML = '<span class="empty">Las notas que toques aparecerán aquí automáticamente. ↑ = fila de arriba, ↓ = fila de abajo, el número es el tubo contando desde la izquierda.</span>';
+    } else {
+      const saved = events.slice(); events.length = 0;
+      saved.forEach(e => { events.push(e); addChip(e); });
+    }
+    $('#count').textContent = events.length;
+  }
+  function seqText() {
+    return events.map(e => { const t = tubes[e.idx]; return `${noteName(t.midi)}${t.row === 'top' ? '↑' : '↓'}${t.num}`; }).join('  ');
+  }
+
+  // ---------- Sintetizador (sonido tipo zampoña) ----------
+  let noiseBuf = null;
+  function playNote(midi, dur = 0.6, when) {
+    ensureAC();
+    when = when ?? ac.currentTime + 0.01;
+    const f = 440 * Math.pow(2, (midi - 69) / 12);
+    const out = ac.createGain(); out.gain.value = 0; out.connect(ac.destination);
+    out.gain.setValueAtTime(0, when);
+    out.gain.linearRampToValueAtTime(0.32, when + 0.05);
+    out.gain.setValueAtTime(0.26, when + dur);
+    out.gain.exponentialRampToValueAtTime(0.0001, when + dur + 0.25);
+
+    const o = ac.createOscillator(); o.frequency.value = f;
+    const o2 = ac.createOscillator(); o2.frequency.value = f * 2;
+    const g2 = ac.createGain(); g2.gain.value = 0.08;
+    const lfo = ac.createOscillator(); lfo.frequency.value = 5.2;
+    const lg = ac.createGain(); lg.gain.value = f * 0.004;
+    lfo.connect(lg); lg.connect(o.frequency);
+    o.connect(out); o2.connect(g2); g2.connect(out);
+
+    if (!noiseBuf) {
+      noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+      const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    const n = ac.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
+    const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = 6;
+    const ng = ac.createGain(); ng.gain.value = 0.35;
+    n.connect(bp); bp.connect(ng); ng.connect(out);
+
+    const end = when + dur + 0.3;
+    [o, o2, lfo, n].forEach(s => { s.start(when); s.stop(end); });
+  }
+
+  let playing = false;
+  function playSeq() {
+    if (!events.length || playing) return;
+    if (running) stopMic();
+    ensureAC(); playing = true;
+    let t = ac.currentTime + 0.15;
+    const t0 = t;
+    events.forEach((e, i) => {
+      const dur = clamp((e.t1 - e.t0) / 1000, 0.15, 1.5);
+      playNote(tubes[e.idx].midi, dur, t);
+      const delay = (t - t0) * 1000 + 150;
+      setTimeout(() => { setActive(e.idx); showWhere(e.idx); }, delay);
+      const nx = events[i + 1];
+      t += dur + (nx ? clamp((nx.t0 - e.t1) / 1000, 0.05, 0.6) : 0);
+    });
+    setTimeout(() => { playing = false; setActive(-1); showWhere(-1); }, (t - t0) * 1000 + 400);
+  }
+
+  // ---------- Eventos de UI ----------
+  $('#btnMic').addEventListener('click', () => running ? stopMic() : startMic());
+  $('#btnPlay').addEventListener('click', playSeq);
+  $('#btnUndo').addEventListener('click', () => {
+    if (!events.length) return;
+    if (events[events.length - 1] === current) current = null;
+    events.pop(); renderSeq();
+  });
+  $('#btnClear').addEventListener('click', () => { events.length = 0; current = null; renderSeq(); });
+  $('#btnCopy').addEventListener('click', async () => {
+    const txt = seqText(); if (!txt) return;
+    try { await navigator.clipboard.writeText(txt); $('#btnCopy').textContent = '✓ Copiado'; }
+    catch { prompt('Copia las notas:', txt); }
+    setTimeout(() => $('#btnCopy').textContent = '⧉ Copiar', 1500);
+  });
+  $('#btnSave').addEventListener('click', () => {
+    if (!events.length) return;
+    const head = `Zampoña ${PRESETS[state.preset].name}\n↑ = fila de arriba, ↓ = fila de abajo, número = tubo desde la izquierda\n\n`;
+    const blob = new Blob([head + seqText() + '\n'], { type:'text/plain;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'notas-zampona.txt'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  });
+
+  const selPreset = $('#selPreset');
+  Object.entries(PRESETS).forEach(([k, p]) => selPreset.add(new Option(p.name, k)));
+  selPreset.addEventListener('change', () => { state.preset = selPreset.value; buildTubes(); });
+  $('#selNotation').addEventListener('change', e => { state.notation = e.target.value; renderPanpipe(); renderSeq(); });
+  const setThr = v => state.thr = 0.002 + (100 - v) / 100 * 0.05;   // más sensibilidad = umbral menor
+  $('#rngThr').addEventListener('input', e => setThr(+e.target.value)); setThr(70);
+  $('#rngStab').addEventListener('input', e => { state.stableMs = +e.target.value; $('#stabVal').textContent = e.target.value; });
+  $('#numA4').addEventListener('change', e => state.a4 = clamp(+e.target.value || 440, 400, 480));
+  $('#selOct').addEventListener('change', e => state.octShift = +e.target.value);
+  $('#chkAuto').addEventListener('change', e => state.autoOct = e.target.checked);
+
+  buildTubes();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
