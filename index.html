@@ -4,6 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Zampoña en vivo · Detector de notas</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#170a20">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <style>
   :root{
     --bg1:#170a20; --bg2:#3b1238; --card:#26112c; --card2:#1d0c22;
@@ -18,7 +24,8 @@
     color:var(--txt);min-height:100vh;-webkit-tap-highlight-color:transparent;
   }
   .app{max-width:760px;margin:0 auto;padding:14px 12px 48px}
-  header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+  header h1{flex:1;min-width:0}
   h1{font-size:1.15rem;line-height:1.2}
   h1 small{display:block;font-weight:400;color:var(--muted);font-size:.78rem;margin-top:2px}
   .btn{
@@ -123,10 +130,12 @@
 <div class="app">
   <header>
     <h1>🎶 Zampoña en vivo<small id="presetName">Malta · Re menor</small></h1>
+    <button class="btn sm" id="btnInstall" style="display:none">📲 Instalar app</button>
     <button class="btn main" id="btnMic"><span class="dot"></span><span id="btnMicTxt">Activar micrófono</span></button>
   </header>
 
   <div class="err" id="err"></div>
+  <div class="err" id="warnBusy">⚠ El micrófono no recibe sonido: otra app lo está usando (TikTok, grabadora, llamada, grabador de pantalla con micrófono…). Ciérrala o quítale el micrófono y vuelve aquí.</div>
 
   <!-- Lectura en vivo -->
   <section class="card live">
@@ -393,7 +402,14 @@
     analyser = ac.createAnalyser(); analyser.fftSize = 2048;
     src.connect(hp); hp.connect(analyser);
     buf = new Float32Array(analyser.fftSize);
+    stream.getAudioTracks().forEach(t => {
+      t.onmute = () => { $('#warnBusy').style.display = 'block'; };
+      t.onunmute = () => { $('#warnBusy').style.display = 'none'; };
+      t.onended = () => { if (running) { stopMic(); showError('El micrófono se desconectó (otra app lo tomó). Pulsa «Activar micrófono» de nuevo.'); } };
+    });
+    zeroFrames = 0;
     running = true;
+    keepAwake();
     $('#btnMic').classList.add('on'); $('#btnMicTxt').textContent = 'Detener';
     showWhere(-1);
   }
@@ -403,9 +419,20 @@
     if (stream) stream.getTracks().forEach(t => t.stop());
     stream = null;
     endCurrent();
+    $('#warnBusy').style.display = 'none';
+    if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
     $('#btnMic').classList.remove('on'); $('#btnMicTxt').textContent = 'Activar micrófono';
     showLive(null); showWhere(-1); setActive(-1); elLvl.style.width = '0';
   }
+
+  // Pantalla siempre encendida mientras escucha
+  let wakeLock = null, zeroFrames = 0;
+  async function keepAwake() {
+    try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.onrelease = () => wakeLock = null; } } catch {}
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && running) { ensureAC(); keepAwake(); }
+  });
 
   function showError(msg) { const e = $('#err'); e.textContent = '⚠ ' + msg; e.style.display = 'block'; }
 
@@ -527,6 +554,9 @@
       viewNow = now;
       analyser.getFloatTimeDomainData(buf);
       const r = detectPitch(buf, ac.sampleRate);
+      // Silencio digital absoluto = Android le dio el micrófono a otra app
+      zeroFrames = r.rms === 0 ? zeroFrames + 1 : 0;
+      $('#warnBusy').style.display = zeroFrames > 90 ? 'block' : 'none';
       elLvl.style.width = clamp(r.rms * 600, 0, 100) + '%';
       processFrame(r, now);
     }
@@ -648,6 +678,19 @@
   $('#numA4').addEventListener('change', e => state.a4 = clamp(+e.target.value || 440, 400, 480));
   $('#selOct').addEventListener('change', e => state.octShift = +e.target.value);
   $('#chkAuto').addEventListener('change', e => state.autoOct = e.target.checked);
+
+  // ---------- App instalable (PWA) ----------
+  let installEvt = null;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('#btnInstall').style.display = ''; });
+  $('#btnInstall').addEventListener('click', async () => {
+    if (!installEvt) return;
+    installEvt.prompt(); await installEvt.userChoice.catch(() => {});
+    installEvt = null; $('#btnInstall').style.display = 'none';
+  });
+  window.addEventListener('appinstalled', () => $('#btnInstall').style.display = 'none');
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
 
   buildTubes();
   requestAnimationFrame(loop);
