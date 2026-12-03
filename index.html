@@ -11,7 +11,7 @@
     --txt:#f7ecf3; --muted:#b59cb1; --ok:#4fe3a1; --bad:#ff6b6b;
   }
   *{box-sizing:border-box;margin:0;padding:0}
-  html,body{background:var(--bg1)}
+  html,body{background:var(--bg1);overflow-anchor:none}
   body{
     font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
     background:radial-gradient(circle at 50% -10%,#5a1d4f 0%,var(--bg1) 65%);
@@ -37,11 +37,12 @@
         box-shadow:0 8px 24px rgba(0,0,0,.35)}
 
   /* Lectura en vivo */
-  .live{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;align-items:center}
-  .big{font-size:3.4rem;font-weight:800;line-height:1;min-width:120px;text-align:center;color:#fff;
+  .live{display:grid;grid-template-columns:130px minmax(0,1fr);gap:6px 16px;align-items:center}
+  .big{font-size:3.4rem;font-weight:800;line-height:1;width:130px;height:60px;white-space:nowrap;text-align:center;color:#fff;
        text-shadow:0 0 22px rgba(255,79,139,.55)}
   .big sub{font-size:1.1rem;color:var(--muted);font-weight:600;margin-left:2px}
-  .meta{display:flex;flex-direction:column;gap:6px}
+  .meta{display:flex;flex-direction:column;gap:6px;min-width:0}
+  .freq,.cents{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:1.2em}
   .freq{font-variant-numeric:tabular-nums;color:var(--muted);font-size:.85rem}
   .tuner{position:relative;height:16px;border-radius:999px;background:linear-gradient(90deg,#ff6b6b33,#4fe3a155 45%,#4fe3a155 55%,#ff6b6b33)}
   .tuner::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:#fff8;transform:translateX(-1px)}
@@ -50,7 +51,9 @@
   .cents{font-size:.78rem;color:var(--muted);font-variant-numeric:tabular-nums}
   .where{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px;
          background:#ffffff0d;border-radius:12px;padding:10px 12px;font-weight:600}
-  .where .tag{font-size:.72rem;font-weight:800;letter-spacing:1px;padding:4px 8px;border-radius:8px;background:#ffffff14;color:var(--muted)}
+  #whereTxt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .where{height:46px}
+  .where .tag{flex:none;font-size:.72rem;font-weight:800;letter-spacing:1px;padding:4px 8px;border-radius:8px;background:#ffffff14;color:var(--muted)}
   .where.up .tag{background:var(--pink);color:#fff}
   .where.down .tag{background:var(--gold);color:#2a1500}
   .where.bad{color:var(--bad)}
@@ -93,7 +96,7 @@
   .seq-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}
   .seq-head b{font-size:.95rem}
   .seq-head .acts{display:flex;gap:6px;flex-wrap:wrap}
-  #seq{display:flex;flex-wrap:wrap;gap:6px;max-height:190px;overflow:auto;min-height:40px}
+  #seq{display:flex;flex-wrap:wrap;align-content:flex-start;gap:6px;height:150px;overflow:auto;overscroll-behavior:contain}
   .chip{display:inline-flex;align-items:center;gap:4px;padding:5px 9px;border-radius:999px;font-weight:700;font-size:.82rem;
         background:#ffffff10;border:1px solid #ffffff18}
   .chip.up{border-color:#ff4f8b88}
@@ -113,7 +116,7 @@
   input[type=range]{accent-color:var(--pink)}
   .hint{font-size:.75rem;color:var(--muted);margin-top:10px;line-height:1.45}
   .err{background:#ff6b6b22;border:1px solid #ff6b6b66;color:#ffd0d0;border-radius:12px;padding:10px 12px;font-size:.85rem;margin-bottom:12px;display:none}
-  @media (max-width:480px){ .big{font-size:2.8rem;min-width:96px} .grid{grid-template-columns:1fr} }
+  @media (max-width:480px){ .live{grid-template-columns:112px minmax(0,1fr)} .big{font-size:2.6rem;width:112px;height:52px} .grid{grid-template-columns:1fr} }
 </style>
 </head>
 <body>
@@ -176,8 +179,10 @@
           <select id="selNotation"><option value="lat">Do, Re, Mi…</option><option value="eng">C, D, E…</option></select>
         </label>
         <label>Sensibilidad del micrófono <input type="range" id="rngThr" min="1" max="100" value="70"></label>
-        <label>Estabilidad (ms antes de aceptar una nota): <span id="stabVal">90</span>
-          <input type="range" id="rngStab" min="30" max="400" step="10" value="90"></label>
+        <label>Estabilidad (ms antes de aceptar una nota): <span id="stabVal">70</span>
+          <input type="range" id="rngStab" min="30" max="400" step="10" value="70"></label>
+        <label>Separar notas repetidas (tu-tu-tu)
+          <input type="range" id="rngDip" min="0" max="100" value="45"></label>
         <label>Referencia La (Hz) <input type="number" id="numA4" min="400" max="480" step="1" value="440"></label>
         <label>Desplazar octava
           <select id="selOct"><option value="-2">−2</option><option value="-1">−1</option><option value="0" selected>0</option><option value="1">+1</option><option value="2">+2</option></select>
@@ -187,6 +192,7 @@
       <p class="hint">
         • Con <b>ajuste automático</b> cualquier nota (cantada, silbada o soplada) se lleva al tubo de la zampoña con el mismo nombre.<br>
         • Si detecta notas falsas por ruido, baja la sensibilidad o sube la estabilidad.<br>
+        • Si al repetir la misma nota no la cuenta, sube «Separar notas repetidas»; si corta notas largas en pedazos, bájalo.<br>
         • Las notas que no existen en la zampoña (p. ej. Do#) se muestran en rojo y no se anotan.
       </p>
     </details>
@@ -211,7 +217,7 @@
            bot:[81,78,74,71,67,64,60,57] }     // La Fa# Re Si Sol Mi Do La
   };
 
-  const state = { preset:'rem', notation:'lat', thr:0.01, stableMs:90, a4:440, octShift:0, autoOct:true };
+  const state = { preset:'rem', notation:'lat', thr:0.01, stableMs:70, dip:0.45, a4:440, octShift:0, autoOct:true };
   let tubes = [], minMidi = 0, maxMidi = 0;
 
   const pc = m => ((m % 12) + 12) % 12;
@@ -324,7 +330,10 @@
     let rms = 0;
     for (let i = 0; i < N; i++) rms += b[i] * b[i];
     rms = Math.sqrt(rms / N);
-    if (rms < state.thr) return { rms, f:0 };
+    let rs = 0;                                    // volumen de los últimos ~10 ms
+    for (let i = N - 512; i < N; i++) rs += b[i] * b[i];
+    const rmsShort = Math.sqrt(rs / 512);
+    if (rms < state.thr) return { rms, rmsShort, f:0 };
 
     const tauMin = Math.max(2, Math.floor(sr / 1800));
     const tauMax = Math.min(W - 2, Math.floor(sr / 70));
@@ -344,12 +353,12 @@
     if (tau < 0) {
       let best = 1;
       for (let t = tauMin; t <= tauMax; t++) if (d[t] < best) { best = d[t]; tau = t; }
-      if (best > 0.3) return { rms, f:0 };
+      if (best > 0.3) return { rms, rmsShort, f:0 };
     }
     let bt = tau;
     const a = d[tau - 1], c0 = d[tau], c = d[tau + 1], den = a + c - 2 * c0;
     if (den !== 0) bt = tau + (a - c) / (2 * den);
-    return { rms, f: sr / bt, clarity: 1 - d[tau] };
+    return { rms, rmsShort, f: sr / bt, clarity: 1 - d[tau] };
   }
 
   // ---------- Micrófono ----------
@@ -403,15 +412,27 @@
   // ---------- Segmentación de notas ----------
   const events = [];             // {idx, t0, t1}
   let current = null, cand = -2, candSince = 0, lastVoiced = 0, hist = [];
+  let peak = 0, dipped = false, dipMin = 1;   // envolvente para separar notas repetidas
 
   function endCurrent() {
     if (current) { current.t1 = Math.max(current.t1, current.t0 + 60); current = null; }
+    dipped = false; dipMin = 1;
   }
 
   function processFrame(r, now) {
+    // Nota repetida: el volumen baja (golpe de lengua / respiración) y vuelve a subir
+    const env = r.rmsShort;
+    if (current) {
+      peak = Math.max(env, peak * 0.996);
+      if (!r.f || env < peak * state.dip) { dipped = true; dipMin = Math.min(dipMin, env); }
+      else if (dipped && env > peak * Math.min(0.9, state.dip * 1.8) && env > dipMin * 1.8) {
+        endCurrent();                     // cierra la nota anterior: empieza un soplido nuevo
+        cand = -2; hist.length = 0;
+      }
+    }
     if (!r.f) {
       hist.length = 0; cand = -2;
-      if (current && now - lastVoiced > 130) { endCurrent(); setActive(-1); }
+      if (current && now - lastVoiced > 60) { endCurrent(); setActive(-1); }
       if (now - lastVoiced > 130) { showLive(null); if (!current) showWhere(-1); }
       return;
     }
@@ -429,6 +450,7 @@
         if (!current || current.idx !== idx) {
           endCurrent();
           current = { idx, t0:candSince, t1:now };
+          peak = env; dipped = false; dipMin = 1;
           events.push(current); addChip(current);
         }
         setActive(idx); showWhere(idx);
@@ -622,6 +644,7 @@
   const setThr = v => state.thr = 0.002 + (100 - v) / 100 * 0.05;   // más sensibilidad = umbral menor
   $('#rngThr').addEventListener('input', e => setThr(+e.target.value)); setThr(70);
   $('#rngStab').addEventListener('input', e => { state.stableMs = +e.target.value; $('#stabVal').textContent = e.target.value; });
+  $('#rngDip').addEventListener('input', e => state.dip = 0.2 + (+e.target.value) / 100 * 0.55);
   $('#numA4').addEventListener('change', e => state.a4 = clamp(+e.target.value || 440, 400, 480));
   $('#selOct').addEventListener('change', e => state.octShift = +e.target.value);
   $('#chkAuto').addEventListener('change', e => state.autoOct = e.target.checked);
